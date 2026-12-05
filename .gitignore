@@ -1,0 +1,14 @@
+/build/
+/build-*/
+/cmake-build-*/
+/.vscode/
+/.idea/
+
+__pycache__/
+*.py[cod]
+/.venv/
+
+*.elf
+*.map
+*.hex
+*.bin
