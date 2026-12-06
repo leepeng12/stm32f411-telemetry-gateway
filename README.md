@@ -7,17 +7,38 @@
 ## 数据路径
 
 ```mermaid
-flowchart TD
-    Serial["PC ↔ USART2"] --> Rx["DMA1 Stream 5"]
-    Rx --> Ring["512 字节 DMA 缓冲 → 1024 字节环形队列"]
-    Ring --> Parser["协议任务 · FSM 与 CRC"]
-    Parser -->|传递帧指针| Command["命令任务"]
-    Sensors["ADC1 内部温度与 PC13 计数"] --> Telemetry["遥测任务"]
-    Command --> Tx["静态发送缓冲区"]
-    Telemetry --> Tx
-    Tx --> Dma["DMA1 Stream 6"]
-    Dma --> Serial
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#f4f6f8', 'primaryBorderColor': '#475569', 'primaryTextColor': '#0f172a', 'lineColor': '#64748b'}, 'flowchart': {'nodeSpacing': 26, 'rankSpacing': 18, 'padding': 8, 'curve': 'linear'}}}%%
+flowchart LR
+    subgraph TX["TX · 遥测发送"]
+        SENSOR["ADC1 内部温度<br/>PC13 计数"] --> TELEMETRY["遥测任务<br/>Telemetry Task"]
+        TELEMETRY --> TX_BUFFER["静态发送<br/>缓冲区"] --> DMA_TX["DMA1<br/>Stream 6"]
+        DMA_TX --> USART_TX["USART2<br/>TX"] --> PC_RX["PC 上位机"]
+    end
+
+    subgraph RX["RX · 指令接收"]
+        PC_TX["PC 上位机"] --> USART_RX["USART2<br/>RX"] --> DMA_RX["DMA1<br/>Stream 5"]
+        DMA_RX --> RX_BUFFER["512B DMA<br/>接收缓冲"] --> RING["1024B 环形队列<br/>Ring Buffer"]
+        RING --> PARSER["协议解析任务<br/>FSM + CRC"]
+    end
+
+    %% 隐形连线仅用于布局，让 ACK 虚线从 RX 返回 TX。
+    TX_BUFFER ~~~ PARSER
+    PARSER -.->|指令响应 / ACK| TX_BUFFER
+
+    classDef task fill:#dce8f3,stroke:#36566f,color:#0f172a,stroke-width:1.5px;
+    classDef buffer fill:#f8fafc,stroke:#64748b,color:#0f172a,stroke-width:1px;
+    classDef hardware fill:#e5eaf0,stroke:#475569,color:#0f172a,stroke-width:1px;
+    classDef external fill:#ffffff,stroke:#334155,color:#0f172a,stroke-width:1.5px;
+    class TELEMETRY,PARSER task;
+    class TX_BUFFER,RX_BUFFER,RING buffer;
+    class SENSOR,DMA_TX,USART_TX,USART_RX,DMA_RX hardware;
+    class PC_TX,PC_RX external;
+    style TX fill:#ffffff,stroke:#cbd5e1,color:#334155;
+    style RX fill:#ffffff,stroke:#cbd5e1,color:#334155;
+    linkStyle 11 stroke:#475569,stroke-width:1.6px,stroke-dasharray:5 4;
 ```
+
+图中的两个 PC 节点对应同一台上位机。虚线表示解析任务校验通过后，由命令执行任务生成响应并提交到发送缓冲区。
 
 ## 构建和验收
 
